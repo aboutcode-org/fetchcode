@@ -27,32 +27,27 @@ class CPAN:
     base_url = "https://cpan.metacpan.org/"
 
     def get_download_url(purl: str):
-        """
-        Resolve a CPAN PURL to a verified, downloadable archive URL.
-        Strategy: MetaCPAN API -> verified URL; fallback to author-based path if available.
-        """
+        """Resolve a versioned, author-scoped CPAN distribution to a verified archive URL."""
         p = PackageURL.from_string(purl)
-        if not p.name or not p.version:
+        author = (p.qualifiers or {}).get("author") or p.namespace
+        if not author or not p.version or "::" in p.name:
             return None
 
-        parsed_name = urllib.parse.quote(p.name)
-        parsed_version = urllib.parse.quote(p.version)
-        api = f"https://fastapi.metacpan.org/v1/release/{parsed_name}/{parsed_version}"
+        author = author.upper()
+        author_path = urllib.parse.quote(author, safe="")
+        release_name = urllib.parse.quote(f"{p.name}-{p.version}", safe="")
+        api = f"https://fastapi.metacpan.org/v1/release/{author_path}/{release_name}"
         if _http_exists(api):
-            # Fetch release data from MetaCPAN API
-            # Example: https://fastapi.metacpan.org/v1/release/Some-Module/1.2.3
             data = fetch_json_response(url=api)
-            url = data.get("download_url") or data.get("archive")
-            if url and _http_exists(url):
-                return url
+            release = data.get("release", data)
+            if release:
+                url = release.get("download_url")
+                if url and _http_exists(url):
+                    return url
 
-        author = p.namespace
-        if not author:
-            return
-        auth = author.upper()
-        a = auth[0]
-        ab = auth[:2] if len(auth) >= 2 else auth
+        first = urllib.parse.quote(author[:1], safe="")
+        prefix = urllib.parse.quote(author[:2], safe="")
         for ext in (".tar.gz", ".zip"):
-            url = f"https://cpan.metacpan.org/authors/id/{a}/{ab}/{auth}/{p.name}-{p.version}{ext}"
+            url = f"{CPAN.base_url}authors/id/{first}/{prefix}/{author_path}/{release_name}{ext}"
             if _http_exists(url):
                 return url
