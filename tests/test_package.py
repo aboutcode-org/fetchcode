@@ -59,6 +59,19 @@ def test_cargo_packages(mock_get):
     check_packages(packages, expected_data)
 
 
+@mock.patch("requests.get")
+def test_cargo_packages_sends_user_agent(mock_get):
+    mock_get.return_value.status_code = 200
+    mock_get.return_value.json.return_value = load_json("tests/data/cargo_mock_data.json")
+    packages = list(info("pkg:cargo/rand"))
+
+    mock_get.assert_called_once_with(
+        "https://crates.io/api/v1/crates/rand",
+        headers={"User-Agent": "pm_bot"},
+    )
+    check_packages(packages, "tests/data/cargo.json")
+
+
 SCOPED_NPM_REGISTRY = {
     "name": "@angular/core",
     "repository": {"url": "git+https://github.com/angular/angular.git"},

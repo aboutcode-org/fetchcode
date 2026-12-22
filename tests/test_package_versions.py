@@ -79,6 +79,18 @@ def test_get_cargo_versions_from_purl(mock_get_response):
     check_results_against_json(result, expected_file)
 
 
+@mock.patch("requests.get")
+def test_get_cargo_versions_sends_user_agent(mock_get):
+    mock_get.return_value.json.return_value = get_json_data(data_location / "cargo_mock_data.json")
+    result = list(versions("pkg:cargo/yprox"))
+
+    mock_get.assert_called_once_with(
+        "https://crates.io/api/v1/crates/yprox",
+        headers={"User-Agent": "pm_bot"},
+    )
+    check_results_against_json(result, data_location / "cargo.json")
+
+
 @mock.patch("fetchcode.package_versions.get_response")
 def test_get_gem_versions_from_purl(mock_get_response):
     side_effect = [get_json_data(data_location / "gem_mock_data.json")]

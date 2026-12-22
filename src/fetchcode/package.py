@@ -97,7 +97,7 @@ def get_cargo_data_from_purl(purl):
     version = purl.version
     api_url = f"{base_url}/api/v1/crates/{name}"
     download_url = f"{api_url}/{version}/download" if version else None
-    response = get_response(api_url)
+    response = get_response(api_url, headers={"User-Agent": "pm_bot"})
     crate = response.get("crate") or {}
     homepage_url = crate.get("homepage")
     code_view_url = crate.get("repository")
