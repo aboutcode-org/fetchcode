@@ -136,7 +136,10 @@ def get_cargo_versions_from_purl(purl):
     url = f"https://crates.io/api/v1/crates/{purl.name}"
     response = get_response(url=url, content_type="json", headers={"User-Agent": "pm_bot"})
 
-    for version_info in response.get("versions"):
+    if not response:
+        return
+
+    for version_info in response.get("versions") or []:
         yield PackageVersion(
             value=version_info["num"],
             release_date=dateparser.parse(version_info["updated_at"]),
@@ -196,7 +199,7 @@ def get_deb_versions_from_purl(purl):
         headers={"Connection": "keep-alive"},
         content_type="json",
     )
-    if response and (response.get("error") or not response.get("versions")):
+    if not response or response.get("error") or not response.get("versions"):
         return
 
     for release in response["versions"]:
