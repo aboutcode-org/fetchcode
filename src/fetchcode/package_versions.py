@@ -292,24 +292,18 @@ def get_golang_versions_from_purl(purl):
     package_slug = f"{purl.namespace}/{purl.name}"
     # escape uppercase in module path
     escaped_pkg = escape_path(package_slug)
-    trimmed_pkg = package_slug
     response = None
-    # resolve module name from package name, see https://go.dev/ref/mod#resolve-pkg-mod
-    while escaped_pkg is not None:
-        url = f"https://proxy.golang.org/{escaped_pkg}/@v/list"
-        response = get_response(url=url, content_type="text")
-        if not response:
-            trimmed_escaped_pkg = trim_go_url_path(escaped_pkg)
-            trimmed_pkg = trim_go_url_path(trimmed_pkg) or ""
-            if trimmed_escaped_pkg == escaped_pkg:
-                break
+    # A purl may name a package inside a module, such as
+    # "github.com/nats-io/nats-server/v2/server". Resolve the module the way
+    # the go command does: try each path prefix as a module, longest first,
+    # see https://go.dev/ref/mod#resolve-pkg-mod
+    for module_path in get_go_module_path_candidates(escaped_pkg):
+        response = get_goproxy_version_list(module_path)
+        if response is not None:
+            escaped_pkg = module_path
+            break
 
-            escaped_pkg = trimmed_escaped_pkg
-            continue
-
-        break
-
-    if response is None or escaped_pkg is None or trimmed_pkg is None:
+    if response is None:
         logger.error(f"Error while fetching versions for {package_slug!r} from goproxy")
         return
 
@@ -317,6 +311,40 @@ def get_golang_versions_from_purl(purl):
         version = fetch_version_info(version_info, escaped_pkg)
         if version:
             yield version
+
+
+def get_go_module_path_candidates(package_path: str) -> list:
+    """
+    Return a list of the module paths that may provide the Go package at
+    ``package_path``, longest first, as the go command tries them. A module
+    path has at least two elements.
+
+    For example:
+    >>> get_go_module_path_candidates("github.com/xx/a/v2/b")
+    ['github.com/xx/a/v2/b', 'github.com/xx/a/v2', 'github.com/xx/a', 'github.com/xx']
+    >>> get_go_module_path_candidates("gopkg.in/yaml.v2")
+    ['gopkg.in/yaml.v2']
+    """
+    parts = [part for part in package_path.strip("/").split("/") if part]
+    return ["/".join(parts[:end]) for end in range(len(parts), 1, -1)]
+
+
+def get_goproxy_version_list(escaped_module_path: str) -> Optional[str]:
+    """
+    Return the version list text that the Go proxy serves for
+    ``escaped_module_path``, or None if the proxy has no such module.
+
+    The proxy answers 404 or 410 when a path is not a module, which means the
+    next candidate should be tried, see https://go.dev/ref/mod#goproxy-protocol
+    """
+    url = f"https://proxy.golang.org/{escaped_module_path}/@v/list"
+    try:
+        return get_response(url=url, content_type="text")
+    except requests.HTTPError as http_err:
+        status_code = getattr(http_err.response, "status_code", None)
+        if status_code in (404, 410):
+            return None
+        raise
 
 
 def trim_go_url_path(url_path: str) -> Optional[str]:
