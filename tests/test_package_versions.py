@@ -19,6 +19,8 @@ import os
 from pathlib import Path
 from unittest import mock
 
+import pytest
+import requests
 import yaml
 from packageurl import PackageURL
 
@@ -213,3 +215,96 @@ def test_get_golang_versions_from_purl(mock_get_response):
     mock_get_response.side_effect = side_effect
     result = list(versions(purl))
     check_results_against_json(result, expected_file)
+
+
+class FakeGoProxyResponse:
+    def __init__(self, url, text=None, status_code=200):
+        self.url = url
+        self.text = text
+        self.status_code = status_code
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            message = f"{self.status_code} for {self.url}"
+            raise requests.HTTPError(message, response=self)
+
+
+def get_fake_goproxy(version_list_by_module, status_code=404):
+    """
+    Return a fake ``requests.get`` that serves a dated ``@v/list`` for each
+    module in ``version_list_by_module`` and ``status_code`` for anything else.
+    Also return the list of requested URLs.
+    """
+    requested_urls = []
+
+    def fake_get(url, *args, **kwargs):
+        requested_urls.append(url)
+        for module, version_list in version_list_by_module.items():
+            if url == f"https://proxy.golang.org/{module}/@v/list":
+                return FakeGoProxyResponse(url, text=version_list)
+        return FakeGoProxyResponse(url, status_code=status_code)
+
+    return fake_get, requested_urls
+
+
+def test_get_golang_versions_from_purl_resolves_major_version_module_of_a_package():
+    fake_get, requested_urls = get_fake_goproxy(
+        {
+            "github.com/nats-io/nats-server/v2": "v2.9.0 2022-09-09T19:10:15Z\n",
+            "github.com/nats-io/nats-server": "v1.4.1 2019-02-07T22:01:26Z\n",
+        }
+    )
+    with mock.patch("fetchcode.package_versions.requests.get", fake_get):
+        result = list(versions("pkg:golang/github.com/nats-io/nats-server/v2/server"))
+
+    assert [v.value for v in result] == ["v2.9.0"]
+    assert requested_urls == [
+        "https://proxy.golang.org/github.com/nats-io/nats-server/v2/server/@v/list",
+        "https://proxy.golang.org/github.com/nats-io/nats-server/v2/@v/list",
+    ]
+
+
+def test_get_golang_versions_from_purl_resolves_module_deeper_than_three_elements():
+    fake_get, _ = get_fake_goproxy(
+        {
+            "go.opentelemetry.io/otel/sdk/metric": "v1.28.0 2024-07-02T08:49:17Z\n",
+            "go.opentelemetry.io/otel/sdk": "v1.0.0 2021-09-21T08:00:00Z\n",
+        }
+    )
+    purl = "pkg:golang/go.opentelemetry.io/otel/sdk/metric/aggregation"
+    with mock.patch("fetchcode.package_versions.requests.get", fake_get):
+        result = list(versions(purl))
+
+    assert [v.value for v in result] == ["v1.28.0"]
+
+
+def test_get_golang_versions_from_purl_tries_next_module_on_gone():
+    fake_get, _ = get_fake_goproxy(
+        {"github.com/xx/a": "v1.0.0 2021-01-01T00:00:00Z\n"}, status_code=410
+    )
+    with mock.patch("fetchcode.package_versions.requests.get", fake_get):
+        result = list(versions("pkg:golang/github.com/xx/a/b"))
+
+    assert [v.value for v in result] == ["v1.0.0"]
+
+
+def test_get_golang_versions_from_purl_returns_nothing_when_no_module_is_found():
+    fake_get, requested_urls = get_fake_goproxy({})
+    with mock.patch("fetchcode.package_versions.requests.get", fake_get):
+        result = list(versions("pkg:golang/github.com/xx/a/b"))
+
+    assert result == []
+    assert requested_urls == [
+        "https://proxy.golang.org/github.com/xx/a/b/@v/list",
+        "https://proxy.golang.org/github.com/xx/a/@v/list",
+        "https://proxy.golang.org/github.com/xx/@v/list",
+    ]
+
+
+def test_get_golang_versions_from_purl_raises_on_server_error():
+    fake_get, _ = get_fake_goproxy({}, status_code=500)
+    with (
+        mock.patch("fetchcode.package_versions.requests.get", fake_get),
+        pytest.raises(requests.HTTPError),
+    ):
+        list(versions("pkg:golang/github.com/xx/a/b"))
