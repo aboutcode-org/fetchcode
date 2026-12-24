@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 from unittest import mock
 
+import pytest
 import yaml
 from packageurl import PackageURL
 
@@ -213,3 +214,11 @@ def test_get_golang_versions_from_purl(mock_get_response):
     mock_get_response.side_effect = side_effect
     result = list(versions(purl))
     check_results_against_json(result, expected_file)
+
+
+@pytest.mark.parametrize("purl", ["pkg:deb/debian/foo", "pkg:cargo/foo"])
+@pytest.mark.parametrize("empty_response", [None, {}])
+@mock.patch("fetchcode.package_versions.get_response")
+def test_versions_of_an_empty_response_is_empty(mock_get_response, empty_response, purl):
+    mock_get_response.return_value = empty_response
+    assert list(versions(purl)) == []
