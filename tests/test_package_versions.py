@@ -213,3 +213,19 @@ def test_get_golang_versions_from_purl(mock_get_response):
     mock_get_response.side_effect = side_effect
     result = list(versions(purl))
     check_results_against_json(result, expected_file)
+
+
+@mock.patch("fetchcode.package_versions.get_response")
+def test_get_composer_versions_skips_dev_versions(mock_get_response):
+    mock_get_response.return_value = {
+        "packages": {
+            "acme/widget": [
+                {"version": "dev-master", "time": "2020-03-01T00:00:00+00:00"},
+                {"version": "1.x-dev", "time": "2020-03-02T00:00:00+00:00"},
+                {"version": "v1.2.0", "time": "2020-02-01T00:00:00+00:00"},
+                {"version": "1.1.0", "time": "2020-01-01T00:00:00+00:00"},
+            ]
+        }
+    }
+    result = [v.value for v in versions("pkg:composer/acme/widget")]
+    assert result == ["1.2.0", "1.1.0"]
