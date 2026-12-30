@@ -124,6 +124,22 @@ def test_get_deb_versions_from_purl(mock_get_response):
 
 
 @mock.patch("fetchcode.package_versions.get_response")
+def test_get_deb_versions_from_purl_filters_by_distro(mock_get_response):
+    mock_get_response.return_value = get_json_data(data_location / "deb_openssl_mock_data.json")
+
+    assert [version.value for version in versions("pkg:deb/debian/openssl?distro=trixie")] == [
+        "3.5.10-1~deb13u1",
+        "3.5.9-1~deb13u1",
+        "3.5.7-1~deb13u2",
+    ]
+    assert [version.value for version in versions("pkg:deb/debian/openssl?distro=bookworm")] == [
+        "3.0.20-1~deb12u2",
+        "3.0.17-1~deb12u2",
+        "3.0.14-1~deb12u1",
+    ]
+
+
+@mock.patch("fetchcode.package_versions.get_response")
 def test_get_maven_versions_from_purl(mock_get_response):
     maven_mock_file = data_location / "maven_mock_data.xml"
     with maven_mock_file.open(mode="rb") as f:
