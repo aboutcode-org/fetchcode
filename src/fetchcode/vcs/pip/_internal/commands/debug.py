@@ -1,24 +1,26 @@
-import locale
+from __future__ import annotations
+
+import importlib
 import logging
 import os
 import sys
 from optparse import Values
 from types import ModuleType
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pip._vendor
-from fetchcode.vcs.pip._vendor.certifi import where
-from fetchcode.vcs.pip._vendor.packaging.version import parse as parse_version
+from pip._vendor.certifi import where
+from pip._vendor.packaging.version import parse as parse_version
 
-from fetchcode.vcs.pip._internal.cli import cmdoptions
-from fetchcode.vcs.pip._internal.cli.base_command import Command
-from fetchcode.vcs.pip._internal.cli.cmdoptions import make_target_python
-from fetchcode.vcs.pip._internal.cli.status_codes import SUCCESS
-from fetchcode.vcs.pip._internal.configuration import Configuration
-from fetchcode.vcs.pip._internal.metadata import get_environment
-from fetchcode.vcs.pip._internal.utils.compat import open_text_resource
-from fetchcode.vcs.pip._internal.utils.logging import indent_log
-from fetchcode.vcs.pip._internal.utils.misc import get_pip_version
+from pip._internal.cli import cmdoptions
+from pip._internal.cli.base_command import Command
+from pip._internal.cli.cmdoptions import make_target_python
+from pip._internal.cli.status_codes import SUCCESS
+from pip._internal.configuration import Configuration
+from pip._internal.metadata import get_environment
+from pip._internal.utils.compat import get_locale_encoding, open_text_resource
+from pip._internal.utils.logging import indent_log
+from pip._internal.utils.misc import get_pip_version
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +36,7 @@ def show_sys_implementation() -> None:
         show_value("name", implementation_name)
 
 
-def create_vendor_txt_map() -> Dict[str, str]:
+def create_vendor_txt_map() -> dict[str, str]:
     with open_text_resource("pip._vendor", "vendor.txt") as f:
         # Purge non version specifying lines.
         # Also, remove any space prefix or suffixes (including comments).
@@ -46,29 +48,21 @@ def create_vendor_txt_map() -> Dict[str, str]:
     return dict(line.split("==", 1) for line in lines)
 
 
-def get_module_from_module_name(module_name: str) -> Optional[ModuleType]:
+def get_module_from_module_name(module_name: str) -> ModuleType:
     # Module name can be uppercase in vendor.txt for some reason...
     module_name = module_name.lower().replace("-", "_")
     # PATCH: setuptools is actually only pkg_resources.
     if module_name == "setuptools":
         module_name = "pkg_resources"
 
-    try:
-        __import__(f"pip._vendor.{module_name}", globals(), locals(), level=0)
-        return getattr(pip._vendor, module_name)
-    except ImportError:
-        # We allow 'truststore' to fail to import due
-        # to being unavailable on Python 3.9 and earlier.
-        if module_name == "truststore" and sys.version_info < (3, 10):
-            return None
-        raise
+    return importlib.import_module(f"pip._vendor.{module_name}")
 
 
-def get_vendor_version_from_module(module_name: str) -> Optional[str]:
+def get_vendor_version_from_module(module_name: str) -> str | None:
     module = get_module_from_module_name(module_name)
     version = getattr(module, "__version__", None)
 
-    if module and not version:
+    if not version:
         # Try to find version in debundled module info.
         assert module.__file__ is not None
         env = get_environment([os.path.dirname(module.__file__)])
@@ -79,7 +73,7 @@ def get_vendor_version_from_module(module_name: str) -> Optional[str]:
     return version
 
 
-def show_actual_vendor_versions(vendor_txt_versions: Dict[str, str]) -> None:
+def show_actual_vendor_versions(vendor_txt_versions: dict[str, str]) -> None:
     """Log the actual version and print extra info if there is
     a conflict or if the actual version could not be imported.
     """
@@ -139,7 +133,7 @@ def show_tags(options: Values) -> None:
 
 
 def ca_bundle_info(config: Configuration) -> str:
-    levels = {key.split(".", 1)[0] for key, _ in config.items()}
+    levels = {key.split(".", 1)[0] for _, options in config.items() for key in options}
     if not levels:
         return "Not specified"
 
@@ -169,7 +163,7 @@ class DebugCommand(Command):
         self.parser.insert_option_group(0, self.cmd_opts)
         self.parser.config.load()
 
-    def run(self, options: Values, args: List[str]) -> int:
+    def run(self, options: Values, args: list[str]) -> int:
         logger.warning(
             "This command is only meant for debugging. "
             "Do not use this with automation for parsing and getting these "
@@ -182,8 +176,8 @@ class DebugCommand(Command):
         show_value("sys.getdefaultencoding", sys.getdefaultencoding())
         show_value("sys.getfilesystemencoding", sys.getfilesystemencoding())
         show_value(
-            "locale.getpreferredencoding",
-            locale.getpreferredencoding(),
+            "locale.getencoding",
+            get_locale_encoding(),
         )
         show_value("sys.platform", sys.platform)
         show_sys_implementation()

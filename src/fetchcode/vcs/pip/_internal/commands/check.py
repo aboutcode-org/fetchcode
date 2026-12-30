@@ -1,17 +1,16 @@
 import logging
 from optparse import Values
-from typing import List
 
-from fetchcode.vcs.pip._internal.cli.base_command import Command
-from fetchcode.vcs.pip._internal.cli.status_codes import ERROR, SUCCESS
-from fetchcode.vcs.pip._internal.metadata import get_default_environment
-from fetchcode.vcs.pip._internal.operations.check import (
+from pip._internal.cli.base_command import Command
+from pip._internal.cli.status_codes import ERROR, SUCCESS
+from pip._internal.metadata import get_default_environment
+from pip._internal.operations.check import (
     check_package_set,
     check_unsupported,
     create_package_set_from_installed,
 )
-from fetchcode.vcs.pip._internal.utils.compatibility_tags import get_supported
-from fetchcode.vcs.pip._internal.utils.misc import write_output
+from pip._internal.utils.compatibility_tags import get_supported
+from pip._internal.utils.misc import write_output
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +22,7 @@ class CheckCommand(Command):
     usage = """
       %prog [options]"""
 
-    def run(self, options: Values, args: List[str]) -> int:
+    def run(self, options: Values, args: list[str]) -> int:
         package_set, parsing_probs = create_package_set_from_installed()
         missing, conflicting = check_package_set(package_set)
         unsupported = list(

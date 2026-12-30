@@ -1,16 +1,10 @@
-import sys
-from typing import TYPE_CHECKING, Iterable, List
-
-if sys.version_info >= (3, 8):
-    from typing import Literal
-else:
-    from fetchcode.vcs.pip._vendor.typing_extensions import Literal  # pragma: no cover
+from typing import TYPE_CHECKING, Iterable, List, Literal
 
 
 from ._loop import loop_last
 
 if TYPE_CHECKING:
-    from fetchcode.vcs.pip._vendor.rich.console import ConsoleOptions
+    from pip._vendor.rich.console import ConsoleOptions
 
 
 class Box:
@@ -428,8 +422,8 @@ PLAIN_HEADED_SUBSTITUTIONS = {
 
 
 if __name__ == "__main__":  # pragma: no cover
-    from fetchcode.vcs.pip._vendor.rich.columns import Columns
-    from fetchcode.vcs.pip._vendor.rich.panel import Panel
+    from pip._vendor.rich.columns import Columns
+    from pip._vendor.rich.panel import Panel
 
     from . import box as box
     from .console import Console

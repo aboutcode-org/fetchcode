@@ -2,12 +2,11 @@ import hashlib
 import logging
 import sys
 from optparse import Values
-from typing import List
 
-from fetchcode.vcs.pip._internal.cli.base_command import Command
-from fetchcode.vcs.pip._internal.cli.status_codes import ERROR, SUCCESS
-from fetchcode.vcs.pip._internal.utils.hashes import FAVORITE_HASH, STRONG_HASHES
-from fetchcode.vcs.pip._internal.utils.misc import read_chunks, write_output
+from pip._internal.cli.base_command import Command
+from pip._internal.cli.status_codes import ERROR, SUCCESS
+from pip._internal.utils.hashes import FAVORITE_HASH, STRONG_HASHES
+from pip._internal.utils.misc import read_chunks, write_output
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +36,7 @@ class HashCommand(Command):
         )
         self.parser.insert_option_group(0, self.cmd_opts)
 
-    def run(self, options: Values, args: List[str]) -> int:
+    def run(self, options: Values, args: list[str]) -> int:
         if not args:
             self.parser.print_usage(sys.stderr)
             return ERROR

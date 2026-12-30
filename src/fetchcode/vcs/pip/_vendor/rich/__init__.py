@@ -43,7 +43,7 @@ def reconfigure(*args: Any, **kwargs: Any) -> None:
         *args (Any): Positional arguments for the replacement :class:`~rich.console.Console`.
         **kwargs (Any): Keyword arguments for the replacement :class:`~rich.console.Console`.
     """
-    from fetchcode.vcs.pip._vendor.rich.console import Console
+    from pip._vendor.rich.console import Console
 
     new_console = Console(*args, **kwargs)
     _console = get_console()
@@ -148,12 +148,12 @@ def inspect(
         docs (bool, optional): Also render doc strings. Defaults to True.
         private (bool, optional): Show private attributes (beginning with underscore). Defaults to False.
         dunder (bool, optional): Show attributes starting with double underscore. Defaults to False.
-        sort (bool, optional): Sort attributes alphabetically. Defaults to True.
+        sort (bool, optional):  Sort attributes alphabetically, callables at the top, leading and trailing underscores ignored. Defaults to True.
         all (bool, optional): Show all attributes. Defaults to False.
         value (bool, optional): Pretty print value. Defaults to True.
     """
     _console = console or get_console()
-    from fetchcode.vcs.pip._vendor.rich._inspect import Inspect
+    from pip._vendor.rich._inspect import Inspect
 
     # Special case for inspect(inspect)
     is_inspect = obj is inspect

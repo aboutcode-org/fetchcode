@@ -1,9 +1,8 @@
 from optparse import Values
-from typing import List
 
-from fetchcode.vcs.pip._internal.cli.base_command import Command
-from fetchcode.vcs.pip._internal.cli.status_codes import SUCCESS
-from fetchcode.vcs.pip._internal.exceptions import CommandError
+from pip._internal.cli.base_command import Command
+from pip._internal.cli.status_codes import SUCCESS
+from pip._internal.exceptions import CommandError
 
 
 class HelpCommand(Command):
@@ -13,8 +12,8 @@ class HelpCommand(Command):
       %prog <command>"""
     ignore_require_venv = True
 
-    def run(self, options: Values, args: List[str]) -> int:
-        from fetchcode.vcs.pip._internal.commands import (
+    def run(self, options: Values, args: list[str]) -> int:
+        from pip._internal.commands import (
             commands_dict,
             create_command,
             get_similar_commands,

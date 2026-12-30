@@ -4,14 +4,14 @@
 
     Base formatter class.
 
-    :copyright: Copyright 2006-2024 by the Pygments team, see AUTHORS.
+    :copyright: Copyright 2006-present by the Pygments team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
 import codecs
 
-from fetchcode.vcs.pip._vendor.pygments.util import get_bool_opt
-from fetchcode.vcs.pip._vendor.pygments.styles import get_style_by_name
+from pip._vendor.pygments.util import get_bool_opt
+from pip._vendor.pygments.styles import get_style_by_name
 
 __all__ = ['Formatter']
 

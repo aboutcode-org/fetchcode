@@ -1,18 +1,18 @@
+from __future__ import annotations
+
+import copy
 import functools
 import logging
-import re
-from typing import NewType, Optional, Tuple, cast
 
-from fetchcode.vcs.pip._vendor.packaging import specifiers, version
-from fetchcode.vcs.pip._vendor.packaging.requirements import Requirement
-
-NormalizedExtra = NewType("NormalizedExtra", str)
+from pip._vendor.packaging import specifiers, version
+from pip._vendor.packaging.requirements import Requirement
 
 logger = logging.getLogger(__name__)
 
 
+@functools.lru_cache(maxsize=32)
 def check_requires_python(
-    requires_python: Optional[str], version_info: Tuple[int, ...]
+    requires_python: str | None, version_info: tuple[int, ...]
 ) -> bool:
     """
     Check if the given Python version matches a "Requires-Python" specifier.
@@ -34,7 +34,7 @@ def check_requires_python(
     return python_version in requires_python_specifier
 
 
-@functools.lru_cache(maxsize=2048)
+@functools.lru_cache(maxsize=10000)
 def get_requirement(req_string: str) -> Requirement:
     """Construct a packaging.Requirement object with caching"""
     # Parsing requirement strings is expensive, and is also expected to happen
@@ -45,13 +45,12 @@ def get_requirement(req_string: str) -> Requirement:
     return Requirement(req_string)
 
 
-def safe_extra(extra: str) -> NormalizedExtra:
-    """Convert an arbitrary string to a standard 'extra' name
+def requirement_without_marker(req: Requirement) -> Requirement:
+    """Return a copy of ``req`` with its environment marker removed.
 
-    Any runs of non-alphanumeric characters are replaced with a single '_',
-    and the result is always lowercased.
-
-    This function is duplicated from ``pkg_resources``. Note that this is not
-    the same to either ``canonicalize_name`` or ``_egg_link_name``.
+    Intended for error messages. The original is left unchanged, which
+    matters because ``get_requirement`` caches and shares instances.
     """
-    return cast(NormalizedExtra, re.sub("[^A-Za-z0-9.-]+", "_", extra).lower())
+    stripped = copy.copy(req)
+    stripped.marker = None
+    return stripped

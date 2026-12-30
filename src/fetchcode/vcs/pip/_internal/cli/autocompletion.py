@@ -1,15 +1,15 @@
-"""Logic that powers autocompletion installed by ``pip completion``.
-"""
+"""Logic that powers autocompletion installed by ``pip completion``."""
+
+from __future__ import annotations
 
 import optparse
 import os
 import sys
+from collections.abc import Iterable
 from itertools import chain
-from typing import Any, Iterable, List, Optional
 
-from fetchcode.vcs.pip._internal.cli.main_parser import create_main_parser
-from fetchcode.vcs.pip._internal.commands import commands_dict, create_command
-from fetchcode.vcs.pip._internal.metadata import get_default_environment
+from pip._internal.cli.main_parser import create_main_parser
+from pip._internal.commands import commands_dict, create_command
 
 
 def autocomplete() -> None:
@@ -33,7 +33,7 @@ def autocomplete() -> None:
     options = []
 
     # subcommand
-    subcommand_name: Optional[str] = None
+    subcommand_name: str | None = None
     for word in cwords:
         if word in subcommands:
             subcommand_name = word
@@ -49,6 +49,10 @@ def autocomplete() -> None:
             "uninstall",
         ]
         if should_list_installed:
+            # NOTE: this import is deferred until absolutely necessary as it's slow,
+            # and it's important that autocompletion is fast.
+            from pip._internal.metadata import get_default_environment
+
             env = get_default_environment()
             lc = current.lower()
             installed = [
@@ -101,6 +105,12 @@ def autocomplete() -> None:
             if option[1] and option[0][:2] == "--":
                 opt_label += "="
             print(opt_label)
+
+        # Complete sub-commands (unless one is already given).
+        if not any(name in cwords for name in subcommand.handler_map()):
+            for handler_name in subcommand.handler_map():
+                if handler_name.startswith(current):
+                    print(handler_name)
     else:
         # show main parser options only when necessary
 
@@ -122,26 +132,33 @@ def autocomplete() -> None:
 
 
 def get_path_completion_type(
-    cwords: List[str], cword: int, opts: Iterable[Any]
-) -> Optional[str]:
+    cwords: list[str], cword: int, opts: Iterable[optparse.Option]
+) -> str | None:
     """Get the type of path completion (``file``, ``dir``, ``path`` or None)
 
-    :param cwords: same as the environmental variable ``COMP_WORDS``
-    :param cword: same as the environmental variable ``COMP_CWORD``
+    :param cwords: Words from ``COMP_WORDS``, excluding the executable
+    :param cword: Index from ``COMP_CWORD``, including the executable
     :param opts: The available options to check
     :return: path completion type (``file``, ``dir``, ``path`` or None)
     """
-    if cword < 2 or not cwords[cword - 2].startswith("-"):
+    if cword < 2:
         return None
+
+    # cwords omits the executable, so the previous word is at cword - 2.
+    previous_option = cwords[cword - 2].split("=", 1)[0]
+    if not previous_option.startswith("-"):
+        return None
+
     for opt in opts:
-        if opt.help == optparse.SUPPRESS_HELP:
+        if opt.help == optparse.SUPPRESS_HELP or opt.metavar is None:
             continue
-        for o in str(opt).split("/"):
-            if cwords[cword - 2].split("=")[0] == o:
-                if not opt.metavar or any(
-                    x in ("path", "file", "dir") for x in opt.metavar.split("/")
-                ):
-                    return opt.metavar
+        if previous_option not in opt._long_opts + opt._short_opts:
+            continue
+
+        # Metavars such as 'path/url' include a local path alternative.
+        if any(part in ("path", "file", "dir") for part in opt.metavar.split("/")):
+            return opt.metavar
+
     return None
 
 

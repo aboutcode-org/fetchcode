@@ -4,11 +4,11 @@
 
     Basic style object.
 
-    :copyright: Copyright 2006-2024 by the Pygments team, see AUTHORS.
+    :copyright: Copyright 2006-present by the Pygments team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 
-from fetchcode.vcs.pip._vendor.pygments.token import Token, STANDARD_TYPES
+from pip._vendor.pygments.token import Token, STANDARD_TYPES
 
 # Default mapping of ansixxx to RGB colors.
 _ansimap = {
@@ -74,6 +74,8 @@ class StyleMeta(type):
                     return col[0] * 2 + col[1] * 2 + col[2] * 2
             elif text == '':
                 return ''
+            elif text == 'transparent':
+                return text
             elif text.startswith('var') or text.startswith('calc'):
                 return text
             assert False, f"wrong color format {text!r}"

@@ -1,4 +1,3 @@
-import inspect
 from functools import partial
 from typing import (
     Any,
@@ -68,6 +67,8 @@ def auto(
         def auto_rich_repr(self: Type[T]) -> Result:
             """Auto generate __rich_rep__ from signature of __init__"""
             try:
+                import inspect
+
                 signature = inspect.signature(self.__init__)
                 for name, param in signature.parameters.items():
                     if param.kind == param.POSITIONAL_ONLY:
@@ -130,7 +131,7 @@ if __name__ == "__main__":
             yield "buy", "hand sanitizer"
 
     foo = Foo()
-    from fetchcode.vcs.pip._vendor.rich.console import Console
+    from pip._vendor.rich.console import Console
 
     console = Console()
 
