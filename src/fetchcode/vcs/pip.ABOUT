@@ -4,14 +4,14 @@ copyright: Copyright (c) The Python Software Foundation and the pip authors
  (see pip-AUTHORS.txt file for a list of pip authors)
 description: A tool for installing and managing Python packages.
 notes: this is a copy of pip vendored for stability.
-download_url: https://files.pythonhosted.org/packages/4d/87/fb90046e096a03aeab235e139436b3fe804cdd447ed2093b0d70eba3f7f8/pip-24.2.tar.gz
+download_url: https://files.pythonhosted.org/packages/a0/8b/08f444d34df3d628402a0ab6ba23de930808fe69f56f4a6cd25aecbf7609/pip-26.3.1.tar.gz
 homepage_url: https://pip.pypa.io
 license_expression: mit AND lgpl-2.1-plus AND python AND mit AND bsd-new AND (bsd-new OR apache-2.0)
   AND apache-2.0 AND isc
 name: pip
-package_url: pkg:pypi/pip@24.2
+package_url: pkg:pypi/pip@26.3.1
 primary_language: Python
 redistribute: yes
 track_changes: yes
 type: pypi
-version: 24.2
+version: 26.3.1
