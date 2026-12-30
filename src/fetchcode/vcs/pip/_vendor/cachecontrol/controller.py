@@ -5,27 +5,29 @@
 """
 The httplib2 algorithms ported for use with requests.
 """
+
 from __future__ import annotations
 
 import calendar
 import logging
 import re
 import time
+import weakref
 from email.utils import parsedate_tz
 from typing import TYPE_CHECKING, Collection, Mapping
 
-from fetchcode.vcs.pip._vendor.requests.structures import CaseInsensitiveDict
+from pip._vendor.requests.structures import CaseInsensitiveDict
 
-from fetchcode.vcs.pip._vendor.cachecontrol.cache import DictCache, SeparateBodyBaseCache
-from fetchcode.vcs.pip._vendor.cachecontrol.serialize import Serializer
+from pip._vendor.cachecontrol.cache import DictCache, SeparateBodyBaseCache
+from pip._vendor.cachecontrol.serialize import Serializer
 
 if TYPE_CHECKING:
     from typing import Literal
 
-    from fetchcode.vcs.pip._vendor.requests import PreparedRequest
-    from fetchcode.vcs.pip._vendor.urllib3 import HTTPResponse
+    from pip._vendor.requests import PreparedRequest
+    from pip._vendor.urllib3 import HTTPResponse
 
-    from fetchcode.vcs.pip._vendor.cachecontrol.cache import BaseCache
+    from pip._vendor.cachecontrol.cache import BaseCache
 
 logger = logging.getLogger(__name__)
 
@@ -322,7 +324,7 @@ class CacheController:
     def cache_response(
         self,
         request: PreparedRequest,
-        response: HTTPResponse,
+        response_or_ref: HTTPResponse | weakref.ReferenceType[HTTPResponse],
         body: bytes | None = None,
         status_codes: Collection[int] | None = None,
     ) -> None:
@@ -331,6 +333,16 @@ class CacheController:
 
         This assumes a requests Response object.
         """
+        if isinstance(response_or_ref, weakref.ReferenceType):
+            response = response_or_ref()
+            if response is None:
+                # The weakref can be None only in case the user used streamed request
+                # and did not consume or close it, and holds no reference to requests.Response.
+                # In such case, we don't want to cache the response.
+                return
+        else:
+            response = response_or_ref
+
         # From httplib2: Don't cache 206's since we aren't going to
         #                handle byte range requests
         cacheable_status_codes = status_codes or self.cacheable_status_codes
@@ -478,7 +490,7 @@ class CacheController:
         #
         # The server isn't supposed to send headers that would make
         # the cached body invalid. But... just in case, we'll be sure
-        # to strip out ones we know that might be problmatic due to
+        # to strip out ones we know that might be problematic due to
         # typical assumptions.
         excluded_headers = ["content-length"]
 

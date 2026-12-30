@@ -4,23 +4,23 @@
 from __future__ import annotations
 
 import functools
-import types
+import weakref
 import zlib
 from typing import TYPE_CHECKING, Any, Collection, Mapping
 
-from fetchcode.vcs.pip._vendor.requests.adapters import HTTPAdapter
+from pip._vendor.requests.adapters import HTTPAdapter
 
-from fetchcode.vcs.pip._vendor.cachecontrol.cache import DictCache
-from fetchcode.vcs.pip._vendor.cachecontrol.controller import PERMANENT_REDIRECT_STATUSES, CacheController
-from fetchcode.vcs.pip._vendor.cachecontrol.filewrapper import CallbackFileWrapper
+from pip._vendor.cachecontrol.cache import DictCache
+from pip._vendor.cachecontrol.controller import PERMANENT_REDIRECT_STATUSES, CacheController
+from pip._vendor.cachecontrol.filewrapper import CallbackFileWrapper
 
 if TYPE_CHECKING:
-    from fetchcode.vcs.pip._vendor.requests import PreparedRequest, Response
-    from fetchcode.vcs.pip._vendor.urllib3 import HTTPResponse
+    from pip._vendor.requests import PreparedRequest, Response
+    from pip._vendor.urllib3 import HTTPResponse
 
-    from fetchcode.vcs.pip._vendor.cachecontrol.cache import BaseCache
-    from fetchcode.vcs.pip._vendor.cachecontrol.heuristics import BaseHeuristic
-    from fetchcode.vcs.pip._vendor.cachecontrol.serialize import Serializer
+    from pip._vendor.cachecontrol.cache import BaseCache
+    from pip._vendor.cachecontrol.heuristics import BaseHeuristic
+    from pip._vendor.cachecontrol.serialize import Serializer
 
 
 class CacheControlAdapter(HTTPAdapter):
@@ -77,7 +77,7 @@ class CacheControlAdapter(HTTPAdapter):
 
         return resp
 
-    def build_response(
+    def build_response(  # type: ignore[override]
         self,
         request: PreparedRequest,
         response: HTTPResponse,
@@ -128,22 +128,28 @@ class CacheControlAdapter(HTTPAdapter):
                 response._fp = CallbackFileWrapper(  # type: ignore[assignment]
                     response._fp,  # type: ignore[arg-type]
                     functools.partial(
-                        self.controller.cache_response, request, response
+                        self.controller.cache_response, request, weakref.ref(response)
                     ),
                 )
                 if response.chunked:
-                    super_update_chunk_length = response._update_chunk_length
+                    super_update_chunk_length = response.__class__._update_chunk_length
 
-                    def _update_chunk_length(self: HTTPResponse) -> None:
-                        super_update_chunk_length()
+                    def _update_chunk_length(
+                        weak_self: weakref.ReferenceType[HTTPResponse],
+                    ) -> None:
+                        self = weak_self()
+                        if self is None:
+                            return
+
+                        super_update_chunk_length(self)
                         if self.chunk_left == 0:
                             self._fp._close()  # type: ignore[union-attr]
 
-                    response._update_chunk_length = types.MethodType(  # type: ignore[method-assign]
-                        _update_chunk_length, response
+                    response._update_chunk_length = functools.partial(  # type: ignore[method-assign]
+                        _update_chunk_length, weakref.ref(response)
                     )
 
-        resp: Response = super().build_response(request, response)  # type: ignore[no-untyped-call]
+        resp: Response = super().build_response(request, response)
 
         # See if we should invalidate the cache.
         if request.method in self.invalidating_methods and resp.ok:

@@ -21,12 +21,12 @@
     .. _Pygments master branch:
        https://github.com/pygments/pygments/archive/master.zip#egg=Pygments-dev
 
-    :copyright: Copyright 2006-2024 by the Pygments team, see AUTHORS.
+    :copyright: Copyright 2006-present by the Pygments team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
 from io import StringIO, BytesIO
 
-__version__ = '2.18.0'
+__version__ = '2.21.0'
 __docformat__ = 'restructuredtext'
 
 __all__ = ['lex', 'format', 'highlight']
@@ -42,7 +42,7 @@ def lex(code, lexer):
         return lexer.get_tokens(code)
     except TypeError:
         # Heuristic to catch a common mistake.
-        from fetchcode.vcs.pip._vendor.pygments.lexer import RegexLexer
+        from pip._vendor.pygments.lexer import RegexLexer
         if isinstance(lexer, type) and issubclass(lexer, RegexLexer):
             raise TypeError('lex() argument must be a lexer instance, '
                             'not a class')
@@ -67,7 +67,7 @@ def format(tokens, formatter, outfile=None):  # pylint: disable=redefined-builti
             formatter.format(tokens, outfile)
     except TypeError:
         # Heuristic to catch a common mistake.
-        from fetchcode.vcs.pip._vendor.pygments.formatter import Formatter
+        from pip._vendor.pygments.formatter import Formatter
         if isinstance(formatter, type) and issubclass(formatter, Formatter):
             raise TypeError('format() argument must be a formatter instance, '
                             'not a class')

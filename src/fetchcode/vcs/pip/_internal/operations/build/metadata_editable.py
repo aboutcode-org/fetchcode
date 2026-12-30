@@ -1,17 +1,16 @@
-"""Metadata generation logic for source distributions.
-"""
+"""Metadata generation logic for source distributions."""
 
 import os
 
-from fetchcode.vcs.pip._vendor.pyproject_hooks import BuildBackendHookCaller
+from pip._vendor.pyproject_hooks import BuildBackendHookCaller
 
-from fetchcode.vcs.pip._internal.build_env import BuildEnvironment
-from fetchcode.vcs.pip._internal.exceptions import (
+from pip._internal.build_env import BuildEnvironment
+from pip._internal.exceptions import (
     InstallationSubprocessError,
     MetadataGenerationFailed,
 )
-from fetchcode.vcs.pip._internal.utils.subprocess import runner_with_spinner_message
-from fetchcode.vcs.pip._internal.utils.temp_dir import TempDirectory
+from pip._internal.utils.subprocess import runner_with_spinner_message
+from pip._internal.utils.temp_dir import TempDirectory
 
 
 def generate_editable_metadata(
@@ -38,4 +37,5 @@ def generate_editable_metadata(
             except InstallationSubprocessError as error:
                 raise MetadataGenerationFailed(package_details=details) from error
 
+    assert distinfo_dir is not None
     return os.path.join(metadata_dir, distinfo_dir)

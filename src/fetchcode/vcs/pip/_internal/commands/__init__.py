@@ -2,13 +2,20 @@
 Package containing all pip commands
 """
 
+from __future__ import annotations
+
 import importlib
-from collections import namedtuple
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-from fetchcode.vcs.pip._internal.cli.base_command import Command
+if TYPE_CHECKING:
+    from pip._internal.cli.base_command import Command
 
-CommandInfo = namedtuple("CommandInfo", "module_path, class_name, summary")
+
+class CommandInfo(NamedTuple):
+    module_path: str
+    class_name: str
+    summary: str
+
 
 # This dictionary does a bunch of heavy lifting for help output:
 # - Enables avoiding additional (costly) imports for presenting `--help`.
@@ -17,11 +24,16 @@ CommandInfo = namedtuple("CommandInfo", "module_path, class_name, summary")
 # Even though the module path starts with the same "pip._internal.commands"
 # prefix, the full path makes testing easier (specifically when modifying
 # `commands_dict` in test setup / teardown).
-commands_dict: Dict[str, CommandInfo] = {
+commands_dict: dict[str, CommandInfo] = {
     "install": CommandInfo(
         "pip._internal.commands.install",
         "InstallCommand",
         "Install packages.",
+    ),
+    "lock": CommandInfo(
+        "pip._internal.commands.lock",
+        "LockCommand",
+        "Generate a lock file.",
     ),
     "download": CommandInfo(
         "pip._internal.commands.download",
@@ -112,13 +124,15 @@ def create_command(name: str, **kwargs: Any) -> Command:
     """
     module_path, class_name, summary = commands_dict[name]
     module = importlib.import_module(module_path)
-    command_class = getattr(module, class_name)
+
+    # Registry entries identify Command subclasses by module and class name.
+    command_class: type[Command] = getattr(module, class_name)
     command = command_class(name=name, summary=summary, **kwargs)
 
     return command
 
 
-def get_similar_commands(name: str) -> Optional[str]:
+def get_similar_commands(name: str) -> str | None:
     """Command name auto-correct."""
     from difflib import get_close_matches
 

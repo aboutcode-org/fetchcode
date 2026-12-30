@@ -6,13 +6,17 @@
 
 Make it easy to import from cachecontrol without long namespaces.
 """
+
+import importlib.metadata
+
+from pip._vendor.cachecontrol.adapter import CacheControlAdapter
+from pip._vendor.cachecontrol.controller import CacheController
+from pip._vendor.cachecontrol.wrapper import CacheControl
+
 __author__ = "Eric Larson"
 __email__ = "eric@ionrock.org"
-__version__ = "0.14.0"
-
-from fetchcode.vcs.pip._vendor.cachecontrol.adapter import CacheControlAdapter
-from fetchcode.vcs.pip._vendor.cachecontrol.controller import CacheController
-from fetchcode.vcs.pip._vendor.cachecontrol.wrapper import CacheControl
+# pip patch: this won't work when vendored, so just patch it out as it's unused
+# __version__ = importlib.metadata.version("cachecontrol")
 
 __all__ = [
     "__author__",
