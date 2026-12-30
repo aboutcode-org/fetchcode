@@ -199,7 +199,15 @@ def get_deb_versions_from_purl(purl):
     if response and (response.get("error") or not response.get("versions")):
         return
 
+    distro = purl.qualifiers.get("distro")
     for release in response["versions"]:
+        if distro:
+            suites = release.get("suites") or []
+            matches_distro = any(
+                suite == distro or suite.startswith(f"{distro}-") for suite in suites
+            )
+            if not matches_distro:
+                continue
         version = release["version"]
         version = remove_debian_default_epoch(version)
         yield PackageVersion(value=version)
