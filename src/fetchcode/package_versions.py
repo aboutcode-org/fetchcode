@@ -16,6 +16,8 @@
 
 import dataclasses
 import logging
+import os
+import re
 import traceback
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -35,6 +37,8 @@ from fetchcode.utils import fetch_github_tags_gql
 logger = logging.getLogger(__name__)
 
 router = Router()
+
+DEFAULT_GOPROXY = "https://proxy.golang.org"
 
 SUPPORTED_ECOSYSTEMS = [
     "cargo",
@@ -285,19 +289,133 @@ def get_github_versions_from_purl(purl):
         yield PackageVersion(value=version, release_date=date)
 
 
+def parse_goproxy(goproxy: Optional[str] = None):
+    """
+    Parse a Go ``GOPROXY`` setting into an ordered list of ``(entry, separator)``
+    tuples, where ``separator`` is ``","``, ``"|"``, or ``None`` for the final
+    entry.
+
+    Reads ``os.environ.get("GOPROXY")`` when ``goproxy`` is ``None`` and falls
+    back to ``DEFAULT_GOPROXY`` when unset or blank.
+
+    For example:
+    >>> parse_goproxy("")
+    [('https://proxy.golang.org', None)]
+    >>> parse_goproxy("https://corp.example.com/,direct|https://proxy.golang.org")
+    [('https://corp.example.com', ','), ('direct', '|'), ('https://proxy.golang.org', None)]
+    """
+    if goproxy is None:
+        goproxy = os.environ.get("GOPROXY")
+
+    if not goproxy or not goproxy.strip():
+        return [(DEFAULT_GOPROXY, None)]
+
+    tokens = re.split(r"([,|])", goproxy)
+    entries = []
+    for idx in range(0, len(tokens), 2):
+        raw_entry = tokens[idx].strip()
+        sep = tokens[idx + 1] if idx + 1 < len(tokens) else None
+        if not raw_entry:
+            if entries and sep and entries[-1][1] is None:
+                entries[-1] = (entries[-1][0], sep)
+            continue
+
+        lowered = raw_entry.lower()
+        if lowered in ("off", "direct"):
+            normalized = lowered
+        else:
+            parsed = urlparse(raw_entry)
+            if not parsed.scheme or (parsed.scheme in ("http", "https") and not parsed.netloc):
+                raise ValueError(f"Invalid GOPROXY entry: {raw_entry!r}")
+            normalized = raw_entry.rstrip("/")
+
+        entries.append((normalized, sep))
+
+    if not entries:
+        return [(DEFAULT_GOPROXY, None)]
+
+    last_entry, last_sep = entries[-1]
+    if last_sep is not None:
+        entries[-1] = (last_entry, None)
+
+    return entries
+
+
+def _can_fallback_on_error(exc: Exception, separator: Optional[str]) -> bool:
+    """
+    Return True if ``exc`` triggers fallback to the next ``GOPROXY`` entry
+    according to Go's ``","`` (HTTP 404/410 only) vs ``"|"`` (any HTTP or
+    network error) rules.
+    """
+    if separator == "|":
+        return isinstance(exc, requests.RequestException)
+    if separator == "," and isinstance(exc, requests.HTTPError):
+        status_code = getattr(exc.response, "status_code", None)
+        return status_code in (404, 410)
+    return False
+
+
+def _fetch_from_goproxy(path: str, content_type: str, goproxy_steps):
+    """
+    Fetch ``{proxy_url}/{path}`` across ``goproxy_steps`` following Go proxy
+    fallback rules.
+
+    Return ``(response, winning_step_index)`` or ``(None, None)`` when ``off``
+    or unsupported ``direct`` stops resolution without making further HTTP
+    requests.
+    """
+    for idx, (entry, separator) in enumerate(goproxy_steps):
+        if entry == "off":
+            logger.info("GOPROXY is set to 'off'; skipping Go proxy requests.")
+            return None, None
+
+        if entry == "direct":
+            logger.warning(
+                "GOPROXY 'direct' mode is not supported in package_versions; "
+                "stopping Go version resolution."
+            )
+            return None, None
+
+        url = f"{entry}/{path.lstrip('/')}"
+        try:
+            return get_response(url=url, content_type=content_type), idx
+        except requests.RequestException as exc:
+            has_next = idx + 1 < len(goproxy_steps)
+            if has_next and _can_fallback_on_error(exc, separator):
+                continue
+            raise
+
+    return None, None
+
+
 @router.route("pkg:golang/.*")
-def get_golang_versions_from_purl(purl):
-    """Fetch versions of Go "golang" packages from the Go proxy API."""
+def get_golang_versions_from_purl(purl, goproxy: Optional[str] = None):
+    """
+    Fetch versions of Go "golang" packages from the configured Go proxy API.
+
+    Honors ``GOPROXY`` (comma-separated fallback on HTTP 404/410,
+    pipe-separated fallback on any HTTP/network error, ``direct`` logs a
+    warning and stops resolution as direct VCS resolution is not implemented
+    here, and ``off`` stops without HTTP requests). Defaults to
+    ``https://proxy.golang.org`` when unset or empty.
+    """
     purl = PackageURL.from_string(purl)
     package_slug = f"{purl.namespace}/{purl.name}"
     # escape uppercase in module path
     escaped_pkg = escape_path(package_slug)
     trimmed_pkg = package_slug
+    goproxy_steps = parse_goproxy(goproxy)
     response = None
+    winning_step_index = 0
     # resolve module name from package name, see https://go.dev/ref/mod#resolve-pkg-mod
     while escaped_pkg is not None:
-        url = f"https://proxy.golang.org/{escaped_pkg}/@v/list"
-        response = get_response(url=url, content_type="text")
+        response, winning_step_index = _fetch_from_goproxy(
+            path=f"{escaped_pkg}/@v/list",
+            content_type="text",
+            goproxy_steps=goproxy_steps,
+        )
+        if winning_step_index is None:
+            return
         if not response:
             trimmed_escaped_pkg = trim_go_url_path(escaped_pkg)
             trimmed_pkg = trim_go_url_path(trimmed_pkg) or ""
@@ -313,8 +431,13 @@ def get_golang_versions_from_purl(purl):
         logger.error(f"Error while fetching versions for {package_slug!r} from goproxy")
         return
 
+    info_steps = goproxy_steps[winning_step_index:]
     for version_info in response.split("\n"):
-        version = fetch_version_info(version_info, escaped_pkg)
+        version = fetch_version_info(
+            version_info,
+            escaped_pkg,
+            goproxy_steps=info_steps,
+        )
         if version:
             yield version
 
@@ -373,7 +496,11 @@ def escape_path(path: str) -> str:
     return escaped_path
 
 
-def fetch_version_info(version_info: str, escaped_pkg: str) -> Optional[PackageVersion]:
+def fetch_version_info(
+    version_info: str,
+    escaped_pkg: str,
+    goproxy_steps=None,
+) -> Optional[PackageVersion]:
     # Example version_info:
     #     "v1.3.0 2019-04-19T01:47:04Z"
     #     "v1.3.0"
@@ -392,9 +519,11 @@ def fetch_version_info(version_info: str, escaped_pkg: str) -> Optional[PackageV
         release_date = dateparser.parse(date)
     else:
         escaped_ver = escape_path(version)
-        response = get_response(
-            url=f"https://proxy.golang.org/{escaped_pkg}/@v/{escaped_ver}.info",
+        steps = goproxy_steps if goproxy_steps is not None else [(DEFAULT_GOPROXY, None)]
+        response, _ = _fetch_from_goproxy(
+            path=f"{escaped_pkg}/@v/{escaped_ver}.info",
             content_type="json",
+            goproxy_steps=steps,
         )
 
         if not response:
